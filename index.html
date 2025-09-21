@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Petit Vue Example</title>
+
+    <style>
+        .demo-container {
+            display: flex;
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .controls {
+            width: 300px;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background: #f9f9f9;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .control-group input {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+
+        .ray-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .canvas-container {
+            flex: 1;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .value-display {
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Преломле́ние (рефра́кция) — изменение направления луча (волны), возникающее на границе двух сред, через которые
+        этот луч проходит[1], или в одной среде, но с меняющимися свойствами, в которой скорость распространения волны
+        неодинакова.</h1>
+
+    <h2>sin α/sin β = n21 <br>
+        (Закон Снеллиуса-Декарта) <br>
+        α – угол падения<br>
+        β – угол преломления<br>
+        n21 – относительный показатель преломления второй среды относительно первой </h2>
+
+    <h2>n21 = n2/n1 <br>
+        (Относительный показатель преломления через абсолютные показатели)<br>
+        n2 – абсолютный показатель преломления второй среды<br>
+        n1 – абсолютный показатель преломления первой среды </h2>
+
+    <h2>n21 = v1/v2 <br>
+        (Относительный показатель преломления через скорости света)<br>
+        v1 – скорость света в первой среде<br>
+        v2 – скорость света во второй среде </h2>
+
+    <h2>n = c/v<br>
+        (Абсолютный показатель преломления)<br>
+        n – абсолютный показатель преломления<br>
+        c – скорость света в вакууме (приблизительно 3·10⁸ м/с) <br>
+        v – скорость света в данной среде
+    </h2>
+
+    <div v-scope>
+        <h2>Демонстрация преломления света</h2>
+        <div class="demo-container">
+            <div class="controls">
+                <div class="control-group">
+                    <label>Показатель преломления первой среды (n₁):</label>
+                    <input type="range" min="1" max="3" step="0.1" v-model="n1" @input="updateCanvas">
+                    <div class="value-display">{{ n1 }}</div>
+                </div>
+
+                <div class="control-group">
+                    <label>Показатель преломления второй среды (n₂):</label>
+                    <input type="range" min="1" max="3" step="0.1" v-model="n2" @input="updateCanvas">
+                    <div class="value-display">{{ n2 }}</div>
+                </div>
+
+                <div class="control-group">
+                    <label>Угол падения (°):</label>
+                    <input type="range" min="0" max="89" step="1" v-model="incidenceAngle" @input="updateCanvas">
+                    <div class="value-display">{{ incidenceAngle }}°</div>
+                </div>
+
+                <div class="control-group">
+                    <label>Дополнительные лучи:</label>
+                    <div class="ray-controls">
+                        <button @click="removeRay">-</button>
+                        <span>{{ additionalRays.length }} лучей</span>
+                        <button @click="addRay">+</button>
+                    </div>
+                </div>
+
+                <div class="control-group" v-if="additionalRays.length > 0">
+                    <label>Угол отклонения дополнительных лучей (°):</label>
+                    <input type="number" min="-30" max="30" v-model="rayDeviation" @input="updateCanvas">
+                    <div class="value-display">{{ rayDeviation }}°</div>
+                </div>
+
+                <div class="control-group">
+                    <div class="value-display">
+                        <strong>Угол преломления: {{ refractionAngle }}°</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="canvas-container">
+                <canvas ref="canvas" width="400" height="300" @vue:mounted="initCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { createApp } from 'https://unpkg.com/petite-vue?module'
+        createApp({
+            n1: 1.0,
+            n2: 1.5,
+            incidenceAngle: 30,
+            additionalRays: [],
+            rayDeviation: 5,
+            
+            get refractionAngle() {
+                const angleRad = this.incidenceAngle * Math.PI / 180;
+                const sinBeta = (this.n1 / this.n2) * Math.sin(angleRad);
+                if (Math.abs(sinBeta) > 1) return 'Полное внутреннее отражение';
+                return Math.round(Math.asin(sinBeta) * 180 / Math.PI * 100) / 100;
+            },
+            
+            addRay() {
+                if (this.additionalRays.length < 5) {
+                    this.additionalRays.push({ id: Date.now() });
+                    this.$nextTick(() => this.drawDemo());
+                }
+            },
+            
+            removeRay() {
+                if (this.additionalRays.length > 0) {
+                    this.additionalRays.pop();
+                    this.$nextTick(() => this.drawDemo());
+                }
+            },
+            
+            getColorFromRefractiveIndex(n) {
+                const normalized = (n - 1) / 2;
+                const r = Math.round(100 + normalized * 155);
+                const g = Math.round(150 + normalized * 105);
+                const b = Math.round(200 + normalized * 55);
+                return `rgb(${r}, ${g}, ${b})`;
+            },
+            
+            drawDemo() {
+                const canvas = this.$refs.canvas;
+                if (!canvas) return;
+                
+                const ctx = canvas.getContext('2d');
+                const width = canvas.width;
+                const height = canvas.height;
+                
+                // Очистка canvas
+                ctx.clearRect(0, 0, width, height);
+                
+                // Рисование сред
+                const borderY = height / 2;
+                
+                // Первая среда
+                ctx.fillStyle = this.getColorFromRefractiveIndex(this.n1);
+                ctx.fillRect(0, 0, width, borderY);
+                
+                // Вторая среда
+                ctx.fillStyle = this.getColorFromRefractiveIndex(this.n2);
+                ctx.fillRect(0, borderY, width, height - borderY);
+                
+                // Граница сред
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, borderY);
+                ctx.lineTo(width, borderY);
+                ctx.stroke();
+                
+                // Нормаль
+                ctx.strokeStyle = '#666';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(width / 2, 0);
+                ctx.lineTo(width / 2, height);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                
+                // Точка падения
+                const incidentPoint = { x: width / 2, y: borderY };
+                
+                // Рисование лучей
+                this.drawRay(ctx, incidentPoint, this.incidenceAngle, 'incident', '#ff0000');
+                
+                if (this.refractionAngle !== 'Полное внутреннее отражение') {
+                    this.drawRay(ctx, incidentPoint, this.refractionAngle, 'refracted', '#0000ff');
+                }
+                
+                // Дополнительные лучи
+                this.additionalRays.forEach((ray, index) => {
+                    const deviation = this.rayDeviation * (index + 1);
+                    const incidentAngleWithDeviation = this.incidenceAngle + deviation;
+                    
+                    if (incidentAngleWithDeviation >= 0 && incidentAngleWithDeviation <= 89) {
+                        this.drawRay(ctx, incidentPoint, incidentAngleWithDeviation, 'incident', '#ff6666');
+                        
+                        const angleRad = incidentAngleWithDeviation * Math.PI / 180;
+                        const sinBeta = (this.n1 / this.n2) * Math.sin(angleRad);
+                        
+                        if (Math.abs(sinBeta) <= 1) {
+                            const refrAngle = Math.asin(sinBeta) * 180 / Math.PI;
+                            this.drawRay(ctx, incidentPoint, refrAngle, 'refracted', '#6666ff');
+                        }
+                    }
+                });
+            },
+            
+            drawRay(ctx, point, angle, type, color) {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                
+                const angleRad = angle * Math.PI / 180;
+                const rayLength = 120;
+                
+                if (type === 'incident') {
+                    const startX = point.x - rayLength * Math.sin(angleRad);
+                    const startY = point.y - rayLength * Math.cos(angleRad);
+                    ctx.moveTo(startX, startY);
+                    ctx.lineTo(point.x, point.y);
+                } else if (type === 'refracted') {
+                    const endX = point.x + rayLength * Math.sin(angleRad);
+                    const endY = point.y + rayLength * Math.cos(angleRad);
+                    ctx.moveTo(point.x, point.y);
+                    ctx.lineTo(endX, endY);
+                }
+                
+                ctx.stroke();
+            },
+            
+            mounted() {
+                this.$nextTick(() => {
+                    this.drawDemo();
+                });
+            }
+        }).mount()
+    </script>
+    </script> -->
+    <footer>
+        <p>Ульяна </p>
+    </footer>
+
+</body>
+
+</html>
